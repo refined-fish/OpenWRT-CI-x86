@@ -85,11 +85,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "【计算缓存摘要】根据配置、包列表和关键脚本生成缓存摘要。"
+          echo "【计算缓存摘要】根据构建配置摘要、包列表和关键构建脚本生成缓存摘要。"
           digest_files=(
-            "config.yaml"
             "applist"
-            "scripts/apply_files.sh"
             "scripts/prepare_source.sh"
             "scripts/prepare_feeds.sh"
             "scripts/prepare_config.sh"
@@ -101,11 +99,14 @@ jobs:
           fi
 
           digest="$(
-            for file in "${digest_files[@]}"; do
-              if [ -f "$file" ]; then
-                sha256sum "$file"
-              fi
-            done | sha256sum | cut -d' ' -f1
+            {
+              echo "BUILD_CONFIG_DIGEST=${BUILD_CONFIG_DIGEST:-}"
+              for file in "${digest_files[@]}"; do
+                if [ -f "$file" ]; then
+                  sha256sum "$file"
+                fi
+              done
+            } | sha256sum | cut -d' ' -f1
           )"
           digest="${digest:0:16}"
 
@@ -214,7 +215,6 @@ jobs:
           restore-keys: |
             openwrt-toolchain-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-
             openwrt-toolchain-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-
-            openwrt-toolchain-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-
 
       - name: 恢复目标编译缓存
         id: restore-target
@@ -229,7 +229,6 @@ jobs:
           restore-keys: |
             openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-
             openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-
-            openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-
 
       - name: 恢复 feeds 缓存
         id: restore-feeds
@@ -242,6 +241,7 @@ jobs:
           key: openwrt-feeds-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             openwrt-feeds-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-
+            openwrt-feeds-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-
 
       - name: 恢复 ccache 缓存
         id: restore-ccache
@@ -392,6 +392,21 @@ jobs:
           path: firmware-output/
           if-no-files-found: error
           retention-days: 1
+
+      - name: 清理目标缓存中的临时根文件系统与私密残留
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "【清理缓存前残留】移除已注入私密 files 的 rootfs 暂存目录与镜像临时文件，减小缓存体积并保护凭据。"
+          rm -rf "$OPENWRT_DIR"/files \
+                 "$OPENWRT_DIR"/build_dir/target-*/root-* \
+                 "$OPENWRT_DIR"/build_dir/target-*/root.orig-* \
+                 "$OPENWRT_DIR"/build_dir/target-*/linux-*/target-dir-* \
+                 "$OPENWRT_DIR"/build_dir/target-*/linux-*/root.* \
+                 "$OPENWRT_DIR"/build_dir/target-*/linux-*/tmp
+          rm -f "$OPENWRT_DIR"/staging_dir/target-*/stamp/.package_install \
+                "$OPENWRT_DIR"/staging_dir/target-*/stamp/.target_install
 
       - name: 记录缓存保存开始时间
         if: success()

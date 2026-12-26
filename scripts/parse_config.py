@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Parse config.yaml and emit GitHub Actions environment variables."""
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -130,7 +132,43 @@ def main():
 
     target_slug = slugify(f"{target_arch}-{target_subtarget}-{target_device_slug}")
 
+    build_digest_payload = {
+        "source": {
+            "repo": source_repo,
+            "branch": source_branch,
+        },
+        "target": {
+            "arch": target_arch,
+            "subtarget_symbol": target_subtarget_symbol,
+            "multi_profile": multi_profile,
+            "device_symbols": target_device_symbols,
+        },
+        "feeds": data.get("feeds") or [],
+        "extra_packages": data.get("extra_packages") or [],
+        "build": {
+            "language": language,
+            "use_ccache": use_ccache,
+        },
+        "image": {
+            "filesystems": image_filesystems,
+            "initramfs": parse_bool(image.get("initramfs"), False),
+            "recovery": parse_bool(image.get("recovery"), False),
+            "legacy_boot": parse_bool(image.get("legacy_boot"), True),
+            "uefi_boot": parse_bool(image.get("uefi_boot"), True),
+            "kernel_partition_mb": image_kernel_partition_mb,
+            "rootfs_size_mb": image_rootfs_size_mb,
+            "pve": parse_bool(image.get("pve"), False),
+            "vmware": parse_bool(image.get("vmware"), False),
+            "hyperv": parse_bool(image.get("hyperv"), False),
+            "grub_timeout": grub_timeout,
+        },
+    }
+    build_config_digest = hashlib.sha256(
+        json.dumps(build_digest_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+
     entries = {
+        "BUILD_CONFIG_DIGEST": build_config_digest,
         "SOURCE_REPO": source_repo,
         "SOURCE_BRANCH": source_branch,
         "SOURCE_REPO_SLUG": slugify(source_repo),

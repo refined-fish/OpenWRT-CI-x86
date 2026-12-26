@@ -11,7 +11,7 @@ CONFIG_FILE="$WORKSPACE_DIR/config/.config"
 TARGET_CONFIG="$OPENWRT_DIR/.config"
 
 openwrt_make() {
-  env -u TARGET_ARCH -u TARGET_DEVICES make "$@"
+  env -u TARGET_ARCH -u TARGET_SUBTARGET -u TARGET_DEVICE -u TARGET_DEVICES make "$@"
 }
 
 append_bool_config() {

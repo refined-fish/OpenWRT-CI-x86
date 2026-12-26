@@ -1,6 +1,6 @@
-# openwrt-ci-fish
+# OpenWRT-CI-x86
 
-个人自用的 OpenWrt/ImmortalWrt GitHub Actions 编译仓库。目标是尽量复刻本地 `make menuconfig && make` 的编译流程，只把耗时构建放到 GitHub runner 上执行。
+个人自用的 x86_64 OpenWrt/ImmortalWrt GitHub Actions 编译仓库。目标是尽量复刻本地 `make menuconfig && make` 的编译流程，只把耗时构建放到 GitHub runner 上执行。
 
 仓库只保留这几个入口：
 
@@ -129,7 +129,7 @@ etc/config/network
 usr/bin/custom-script
 ```
 
-目录中存在多个 zip 时，每个 zip 会作为一个 files 变体。第一个变体执行完整编译，后续变体会清空并重新解压 `files/`，移出旧的 `bin/targets` 产物后再次执行完整 `make -j$(nproc) V=s`，让 OpenWrt 按当前 `files/` 内容增量生成新固件。输出固件会加上 zip 文件名对应的前缀。
+目录中存在多个 zip 时，每个 zip 会作为一个 files 变体。第一个变体执行完整编译，后续变体会清空并重新解压 `files/`，同时清理目标 rootfs 暂存目录、`package/install` 印记与旧的 `bin/targets` 产物后增量重打包新固件（彻底避免单设备多变体时上一个变体的文件残留，且无需重编已完成的软件包）。输出固件会加上 zip 文件名对应的前缀。
 
 zip 解压使用 Python 实现，会校验 zip、规避路径穿越、尝试处理 UTF-8/GBK 文件名，并把解压出的普通文件赋予可执行权限。
 
@@ -151,7 +151,7 @@ workflow 不会根据 `applist` 自动下载或补充固件根目录文件。mih
 
 ### 先看结论
 
-- 你改的是 `config.yaml`、`applist`、`scripts/prepare_feeds.sh`、`scripts/prepare_config.sh`、`scripts/build_openwrt.sh`、`scripts/parse_config.py`，会影响 `CACHE_DIGEST`，进而让本次优先命中的缓存键变化。
+- 你改的是 `config.yaml` 中的构建输入（`source`、`target`、`feeds`、`extra_packages`、`build`、`image`）、`applist`、`scripts/prepare_source.sh`、`scripts/prepare_feeds.sh`、`scripts/prepare_config.sh`、`scripts/build_openwrt.sh`、`scripts/parse_config.py`，会影响 `CACHE_DIGEST`，进而让本次优先命中的缓存键变化；仅修改 `output` / `upload` 上传方式或 `scripts/apply_files.sh` 不会使编译缓存失效。
 - 你改的是 `config/.config`，也会进入 `CACHE_DIGEST`。
 - 你改的是 `feeds` 或 `extra_packages`，通常会影响 `feeds` 缓存和 `target` / `toolchain` / `ccache` 的命中情况。
 - 你只是重新跑同一份配置，通常可以继续复用缓存。
@@ -187,7 +187,7 @@ workflow 不会根据 `applist` 自动下载或补充固件根目录文件。mih
 - 保存和修剪都是 success-only：只有当前 workflow 成功时才会保存缓存，也只会在对应缓存保存成功后修剪旧缓存。
 - 普通编译失败不会主动删掉旧缓存，旧缓存会继续留到后续成功运行、手动清理或 GitHub 自己回收。
 - GitHub Actions 缓存有配额限制，旧缓存也可能因配额或平台策略被回收。
-- 这里不缓存最终固件、`bin/targets` 输出、artifact 包或 WebDAV 上传结果。
+- 这里不缓存最终固件、`bin/targets` 输出、artifact 包或 WebDAV 上传结果；保存 `target` 缓存前也会自动清理已注入 `files` 的 `root-*` 暂存目录，既缩减缓存体积又避免私密配置写入缓存。
 
 ## 上传
 

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$OPENWRT_DIR"
 
 openwrt_make() {
-  env -u TARGET_ARCH -u TARGET_DEVICES make "$@"
+  env -u TARGET_ARCH -u TARGET_SUBTARGET -u TARGET_DEVICE -u TARGET_DEVICES make "$@"
 }
 
 print_machine_info() {
@@ -24,7 +24,13 @@ print_machine_info() {
 
 run_full_build() {
   openwrt_make defconfig
-  openwrt_make download -j8 V=s
+
+  echo "Downloading package sources..."
+  if ! openwrt_make download -j8; then
+    echo "Parallel download failed; cleaning incomplete downloads and retrying single-threaded"
+    find dl -maxdepth 1 -type f -name '*.dl' -delete 2>/dev/null || true
+    openwrt_make download -j1 V=s
+  fi
 
   local threads
   threads="$(nproc)"
@@ -36,8 +42,15 @@ run_full_build() {
 }
 
 clean_repack_outputs() {
-  echo "Cleaning stale firmware images before repack"
-  rm -rf bin/targets
+  echo "Cleaning stale firmware images and rootfs staging before repack"
+  rm -rf bin/targets \
+         build_dir/target-*/root-* \
+         build_dir/target-*/root.orig-* \
+         build_dir/target-*/linux-*/target-dir-* \
+         build_dir/target-*/linux-*/root.* \
+         build_dir/target-*/linux-*/tmp
+  rm -f staging_dir/target-*/stamp/.package_install \
+        staging_dir/target-*/stamp/.target_install
 }
 
 run_repack_build() {
@@ -45,7 +58,7 @@ run_repack_build() {
   echo "Repacking firmware images for files variant: ${FILES_VARIANT_NAME:-default}"
   clean_repack_outputs
   threads="$(nproc)"
-  if openwrt_make -j"$threads" V=s; then
+  if openwrt_make -j"$threads"; then
     return 0
   fi
   echo "Parallel repack failed; retrying with single thread and verbose log"
