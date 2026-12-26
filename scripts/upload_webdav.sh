@@ -6,6 +6,9 @@ set -euo pipefail
 : "${TARGET_SUBTARGET:?TARGET_SUBTARGET is required}"
 : "${TARGET_DEVICE:?TARGET_DEVICE is required}"
 
+# shellcheck source=scripts/network_proxy.sh
+source "$WORKSPACE_DIR/scripts/network_proxy.sh"
+
 if [ -z "${WEBDAV_URL:-}" ] || [ -z "${WEBDAV_USERNAME:-}" ] || [ -z "${WEBDAV_PASSWORD:-}" ]; then
   echo "WebDAV upload requested but WEBDAV_URL/WEBDAV_USERNAME/WEBDAV_PASSWORD is incomplete"
   exit 1
@@ -41,7 +44,7 @@ mkdir_webdav_dir() {
     [ -z "$part" ] && continue
     current="$current/$part"
     encoded="$(urlencode_path "$current")"
-    curl -fsS --retry 3 --retry-delay 5 -u "$WEBDAV_USERNAME:$WEBDAV_PASSWORD" -X MKCOL "$base_url/$encoded" || true
+    proxy_curl -fsS --retry 3 --retry-delay 5 -u "$WEBDAV_USERNAME:$WEBDAV_PASSWORD" -X MKCOL "$base_url/$encoded" || true
   done
 }
 
@@ -51,7 +54,7 @@ upload_one() {
   name="$(basename "$file")"
   encoded_name="$(urlencode_path "$name")"
   echo "Uploading $name ($(du -h "$file" | cut -f 1))"
-  curl -fS --retry 3 --retry-delay 10 --connect-timeout 30 --speed-time 120 --speed-limit 1024 \
+  proxy_curl -fS --retry 3 --retry-delay 10 --connect-timeout 30 --speed-time 120 --speed-limit 1024 \
     -u "$WEBDAV_USERNAME:$WEBDAV_PASSWORD" -T "$file" "$base_url/$encoded_dir/$encoded_name"
 }
 

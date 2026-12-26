@@ -8,6 +8,9 @@ FILES_VARIANTS_DIR="$WORKSPACE_DIR/files-variants"
 FILES_VARIANTS_LIST="$FILES_VARIANTS_DIR/variants.tsv"
 PYTHON_BIN=""
 
+# shellcheck source=scripts/network_proxy.sh
+source "$WORKSPACE_DIR/scripts/network_proxy.sh"
+
 python_cmd() {
   if [ -n "$PYTHON_BIN" ]; then
     printf '%s' "$PYTHON_BIN"
@@ -52,7 +55,7 @@ download_file() {
   local url="$1"
   local output="$2"
   echo "Downloading $url"
-  curl -fL --retry 3 --connect-timeout 20 "$url" -o "$output"
+  proxy_curl -fL --retry 3 --connect-timeout 20 "$url" -o "$output"
   validate_zip "$output"
 }
 
@@ -163,17 +166,23 @@ PY
 
 discover_directory_zips() {
   local url="$1"
-  local py
+  local base="$url"
+  local py html_file
+  [[ "$base" == */ ]] || base="${base}/"
   py="$(python_cmd)"
-  "$py" - "$url" <<'PY'
+  html_file="$(mktemp)"
+  if ! proxy_curl -fsSL --retry 3 --connect-timeout 20 "$base" -o "$html_file"; then
+    rm -f "$html_file"
+    return 1
+  fi
+  "$py" - "$base" "$html_file" <<'PY'
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import urljoin
 import sys
-import urllib.request
 
 base = sys.argv[1]
-if not base.endswith('/'):
-    base += '/'
+html = Path(sys.argv[2]).read_text(encoding='utf-8', errors='ignore')
 
 class Parser(HTMLParser):
     def __init__(self):
@@ -187,13 +196,12 @@ class Parser(HTMLParser):
         if href and href.lower().split('?', 1)[0].endswith('.zip'):
             self.links.append(urljoin(base, href))
 
-with urllib.request.urlopen(base, timeout=30) as response:
-    html = response.read().decode('utf-8', 'ignore')
 parser = Parser()
 parser.feed(html)
 for link in sorted(set(parser.links)):
     print(link)
 PY
+  rm -f "$html_file"
 }
 
 prepare_variants() {
@@ -208,6 +216,8 @@ prepare_variants() {
     echo "No files.zip URL provided; build without custom files"
     return 0
   fi
+
+  prepare_proxy_for_url "$url"
 
   if [[ "${url,,}" == *.zip* ]]; then
     local zip_path="$FILES_VARIANTS_DIR/default.zip"
