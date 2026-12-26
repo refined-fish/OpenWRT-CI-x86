@@ -129,7 +129,7 @@ etc/config/network
 usr/bin/custom-script
 ```
 
-目录中存在多个 zip 时，每个 zip 会作为一个 files 变体。第一个变体执行完整编译，后续变体会清空并重新解压 `files/`，同时清理目标 rootfs 暂存目录、`package/install` 印记与旧的 `bin/targets` 产物后增量重打包新固件（彻底避免单设备多变体时上一个变体的文件残留，且无需重编已完成的软件包）。输出固件会加上 zip 文件名对应的前缀。
+目录中存在多个 zip 时，每个 zip 会作为一个 files 变体。第一个变体执行编译（若恢复的缓存与当前主源码、全部 feeds、额外包 commit 及最终 `.config` 指纹完全一致，则直接进入快速重打包）；后续变体保留已编译的 `bin/packages` 与 `bin/targets/*/*/packages` 内核模块包，清理旧镜像与目标 rootfs 暂存目录后仅执行 `make package/install` 与 `make target/linux/install` 快速组装压制新固件（单个变体重打包约半分钟，异常时自动回退完整 `make`）。输出固件会加上 zip 文件名对应的前缀。
 
 zip 解压使用 Python 实现，会校验 zip、规避路径穿越、尝试处理 UTF-8/GBK 文件名，并把解压出的普通文件赋予可执行权限。
 
@@ -143,7 +143,7 @@ workflow 不会根据 `applist` 自动下载或补充固件根目录文件。mih
 |---|---|---|
 | `openwrt-dl-*` | `dl` 下载文件 | 源码仓库 / 分支 / target / `CACHE_DIGEST` 变化时 |
 | `openwrt-toolchain-*` | `staging_dir/host*`、`staging_dir/tool*`、`build_dir/host`、`build_dir/toolchain-*` | 编译环境、配置摘要或 target 变化时 |
-| `openwrt-target-*` | `staging_dir/target-*`、`build_dir/target-*` | target、`.config`、`applist`、feeds 相关内容变化时 |
+| `openwrt-target-*` | `staging_dir/target-*`、`build_dir/target-*`、已编译 APK/IPK 包与本地签名密钥、源码配置指纹 | target、`.config`、`applist`、feeds 相关内容变化时 |
 | `openwrt-feeds-*` | `feeds`、`package/feeds` | feeds、`extra_packages`、源码分支或 target 变化时 |
 | `openwrt-ccache-*` | `.ccache` | 源码、target、编译参数变化时；仅在 `build.use_ccache` 启用时使用 |
 

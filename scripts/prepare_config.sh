@@ -118,10 +118,7 @@ echo "Generated seed .config:"
 sed -n '1,180p' "$TARGET_CONFIG"
 
 rm -f scripts/config/conf scripts/config/mconf scripts/config/nconf || true
-if ! openwrt_make defconfig; then
-  echo "make defconfig failed; retrying with single-thread verbose output"
-  openwrt_make -j1 V=s defconfig
-fi
+openwrt_make defconfig
 
 missing_device=false
 for device_symbol in ${TARGET_DEVICE_SYMBOLS:-}; do

@@ -224,7 +224,14 @@ jobs:
         with:
           path: |
             ${{ env.OPENWRT_DIR }}/staging_dir/target-*
+            ${{ env.OPENWRT_DIR }}/staging_dir/packages
+            ${{ env.OPENWRT_DIR }}/staging_dir/.ci_tree_fingerprint
             ${{ env.OPENWRT_DIR }}/build_dir/target-*
+            ${{ env.OPENWRT_DIR }}/bin/packages
+            ${{ env.OPENWRT_DIR }}/bin/targets
+            ${{ env.OPENWRT_DIR }}/private-key.pem
+            ${{ env.OPENWRT_DIR }}/public-key.pem
+            ${{ env.OPENWRT_DIR }}/key-build*
           key: openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-
@@ -398,13 +405,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "【清理缓存前残留】移除已注入私密 files 的 rootfs 暂存目录与镜像临时文件，减小缓存体积并保护凭据。"
+          echo "【清理缓存前残留】移除最终固件镜像及已注入私密 files 的 rootfs 暂存目录，仅保留编译产物与包缓存。"
+          if [ -d "$OPENWRT_DIR/bin/targets" ]; then
+            find "$OPENWRT_DIR/bin/targets" -mindepth 3 -maxdepth 3 -type f -delete
+          fi
           rm -rf "$OPENWRT_DIR"/files \
                  "$OPENWRT_DIR"/build_dir/target-*/root-* \
                  "$OPENWRT_DIR"/build_dir/target-*/root.orig-* \
                  "$OPENWRT_DIR"/build_dir/target-*/linux-*/target-dir-* \
                  "$OPENWRT_DIR"/build_dir/target-*/linux-*/root.* \
-                 "$OPENWRT_DIR"/build_dir/target-*/linux-*/tmp
+                 "$OPENWRT_DIR"/build_dir/target-*/linux-*/tmp \
+                 "$OPENWRT_DIR"/build_dir/target-*/json_info_files
           rm -f "$OPENWRT_DIR"/staging_dir/target-*/stamp/.package_install \
                 "$OPENWRT_DIR"/staging_dir/target-*/stamp/.target_install
 
@@ -446,7 +457,14 @@ jobs:
         with:
           path: |
             ${{ env.OPENWRT_DIR }}/staging_dir/target-*
+            ${{ env.OPENWRT_DIR }}/staging_dir/packages
+            ${{ env.OPENWRT_DIR }}/staging_dir/.ci_tree_fingerprint
             ${{ env.OPENWRT_DIR }}/build_dir/target-*
+            ${{ env.OPENWRT_DIR }}/bin/packages
+            ${{ env.OPENWRT_DIR }}/bin/targets
+            ${{ env.OPENWRT_DIR }}/private-key.pem
+            ${{ env.OPENWRT_DIR }}/public-key.pem
+            ${{ env.OPENWRT_DIR }}/key-build*
           key: openwrt-target-${{ env.SOURCE_REPO_SLUG }}-${{ env.SOURCE_BRANCH }}-${{ env.TARGET_SLUG }}-${{ env.CACHE_DIGEST }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: 保存 feeds 缓存
